@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Canada Census 2021 — Province Explorer</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+:root{--bg:#0c0f18;--surf:#121726;--surf2:#181f30;--border:rgba(255,255,255,0.07);--text:#dde3f0;--muted:#5e6a8a;--accent:#e8c57a;--blue:#4db8ff;--green:#5ecf8a;--purple:#b07ef8;--orange:#f5935a;--red:#f06060;}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;border-bottom:1px solid var(--border);background:var(--surf);flex-shrink:0;gap:10px;flex-wrap:wrap;}
+.logo{font-family:'Syne',sans-serif;font-weight:800;font-size:16px;color:var(--accent);white-space:nowrap;}
+.logo span{color:var(--muted);font-weight:400;font-size:11px;margin-left:6px;}
+.mtabs{display:flex;gap:3px;background:var(--bg);padding:3px;border-radius:8px;border:1px solid var(--border);}
+.mtab{padding:5px 12px;border-radius:5px;border:none;background:transparent;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer;transition:all .15s;white-space:nowrap;}
+.mtab:hover{color:var(--text);background:var(--surf2);}.mtab.active{background:var(--accent);color:#0c0f18;font-weight:600;}
+.cmp-btn{display:flex;align-items:center;gap:6px;padding:6px 13px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer;transition:all .15s;}
+.cmp-btn:hover,.cmp-btn.on{background:var(--surf2);color:var(--text);border-color:var(--accent);}
+#desc-bar{padding:5px 20px;min-height:26px;background:var(--bg);border-bottom:1px solid var(--border);font-size:11px;color:var(--muted);flex-shrink:0;line-height:1.4;}
+.main{display:flex;flex:1;overflow:hidden;}
+#map-wrap{flex:1;position:relative;overflow:hidden;background:var(--bg);}
+#map-svg{width:100%;height:100%;cursor:grab;}
+#map-svg:active{cursor:grabbing;}
+.prov{stroke:#1a2035;stroke-width:.6;transition:opacity .2s,filter .2s;cursor:pointer;}
+.prov:hover{filter:brightness(1.35);stroke:#fff;stroke-width:1.2;}
+.prov.sel{stroke:var(--accent);stroke-width:2;filter:brightness(1.2);}
+.prov.dim{opacity:.25;}
+.prov.no-data{fill:#1e2436;}
+.plabel{font-family:'Syne',sans-serif;font-size:9px;font-weight:700;fill:rgba(255,255,255,0.6);pointer-events:none;letter-spacing:.06em;}
+.spike-wrap:hover .spike-d{opacity:1!important;}
+.zctrl{position:absolute;top:12px;left:12px;display:flex;flex-direction:column;gap:4px;}
+.zbtn{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:rgba(18,23,38,.92);color:var(--text);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(10px);transition:background .15s;}
+.zbtn:hover{background:var(--surf2);}
+.leg{position:absolute;bottom:14px;left:12px;background:rgba(18,23,38,.93);border:1px solid var(--border);border-radius:10px;padding:11px 13px;backdrop-filter:blur(12px);min-width:145px;}
+.leg-title{font-family:'Syne',sans-serif;font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:7px;}
+.leg-grad{width:100%;height:6px;border-radius:3px;margin:3px 0 2px;}
+.leg-ends{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);}
+#tip{position:fixed;pointer-events:none;background:rgba(18,23,38,.97);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:11.5px;max-width:190px;z-index:999;opacity:0;transition:opacity .1s;backdrop-filter:blur(14px);}
+#tip.show{opacity:1;}
+.tt{font-family:'Syne',sans-serif;font-weight:700;font-size:12px;margin-bottom:4px;color:var(--accent);}
+.tr{display:flex;justify-content:space-between;gap:12px;margin-bottom:2px;}.tk{color:var(--muted);}.tv{font-weight:500;}
+.src{position:absolute;bottom:6px;right:12px;font-size:9px;color:var(--muted);text-align:right;line-height:1.4;}
+#side{width:340px;flex-shrink:0;display:flex;flex-direction:column;border-left:1px solid var(--border);background:var(--surf);overflow:hidden;}
+.ph{padding:14px 16px 10px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.ph-name{font-family:'Syne',sans-serif;font-size:15px;font-weight:800;margin-bottom:1px;}
+.ph-sub{font-size:11px;color:var(--muted);}.ph-hint{font-size:11px;color:var(--muted);font-style:italic;margin-top:2px;}
+.side-tabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0;}
+.stab{flex:1;padding:8px 4px;border:none;background:transparent;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:11px;cursor:pointer;transition:all .15s;border-bottom:2px solid transparent;margin-bottom:-1px;}
+.stab:hover{color:var(--text);}.stab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.pb{flex:1;overflow-y:auto;padding:14px 16px;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;}
+.sc{background:var(--surf2);border:1px solid var(--border);border-radius:7px;padding:8px 10px;}
+.sl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;}
+.sv{font-family:'Syne',sans-serif;font-size:16px;font-weight:800;}
+.sv small{font-size:10px;color:var(--muted);font-weight:400;}
+.sec{font-family:'Syne',sans-serif;font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:12px 0 6px;}
+.rank-rows{display:flex;flex-direction:column;gap:4px;}
+.rank-row{display:flex;align-items:center;gap:6px;cursor:pointer;border-radius:4px;padding:2px 4px;transition:background .15s;}
+.rank-row:hover{background:var(--surf2);}
+.rank-row.hl{background:rgba(232,197,122,0.08);outline:1px solid rgba(232,197,122,0.3);}
+.rank-num{font-size:9px;color:var(--muted);width:14px;text-align:right;flex-shrink:0;}
+.rank-abbr{font-family:'Syne',sans-serif;font-size:10px;font-weight:700;width:22px;flex-shrink:0;}
+.rank-track{flex:1;background:rgba(255,255,255,.05);border-radius:2px;height:12px;overflow:hidden;}
+.rank-fill{height:100%;border-radius:2px;transition:width .5s cubic-bezier(.4,0,.2,1);}
+.rank-val{font-size:9.5px;width:44px;text-align:right;flex-shrink:0;color:var(--muted);}
+#cmp-panel{display:none;position:absolute;inset:0;background:var(--surf);z-index:50;flex-direction:column;overflow:hidden;}
+#cmp-panel.show{display:flex;}
+.cmp-head{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.cmp-title{font-family:'Syne',sans-serif;font-size:14px;font-weight:800;}
+.cmp-top{display:flex;gap:10px;padding:10px 20px;border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap;align-items:flex-end;}
+.sel-wrap{display:flex;flex-direction:column;gap:3px;}
+.sel-wrap label{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);}
+.psel{background:var(--surf2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 9px;font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer;min-width:170px;}
+.psel:focus{outline:none;border-color:var(--accent);}
+.cmp-body{flex:1;overflow-y:auto;padding:16px 20px;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+#cmp-svg{width:100%;}
+.x-btn{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:5px 11px;font-family:'DM Sans',sans-serif;font-size:11px;cursor:pointer;transition:all .15s;}
+.x-btn:hover{border-color:var(--text);color:var(--text);}
+#loading{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:9999;flex-direction:column;gap:14px;}
+.l-title{font-family:'Syne',sans-serif;font-size:20px;font-weight:800;color:var(--accent);letter-spacing:.04em;}
+.l-sub{font-size:12px;color:var(--muted);}
+.l-bar-wrap{width:240px;height:3px;background:var(--border);border-radius:2px;overflow:hidden;}
+.l-bar{height:100%;width:0%;background:var(--accent);border-radius:2px;transition:width .3s ease;}
+@keyframes fi{from{opacity:0;transform:translateY(5px);}to{opacity:1;transform:translateY(0);}}.fi{animation:fi .3s ease forwards;}
+</style>
+</head>
+<body>
+<div id="loading"><div class="l-title">🍁 CANADA CENSUS 2021</div><div class="l-sub" id="l-sub">Loading canada_census2021.csv…</div><div class="l-bar-wrap"><div class="l-bar" id="l-bar"></div></div></div>
+<div id="tip"></div>
+<header>
+  <div class="logo">Canada Census 2021 <span>PUMF Province Explorer · Invalid/missing codes excluded from all calculations </span></div>
+  <div class="mtabs" id="mtabs">
+    <button class="mtab active" data-m="income">Income (TOTINC)</button>
+    <button class="mtab" data-m="education">Education (HDGREE)</button>
+    <button class="mtab" data-m="language">Language (FOL)</button>
+    <button class="mtab" data-m="vismin">Visible Minority (VISMIN)</button>
+    <button class="mtab" data-m="age">Age 18-34 (AGEGRP)</button>
+  </div>
+  <button class="cmp-btn" id="cmp-toggle">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="8" height="18" rx="1.5"/><rect x="13" y="3" width="8" height="18" rx="1.5"/></svg>
+    Compare Provinces
+  </button>
+</header>
+<div id="desc-bar"></div>
+<div class="main">
+  <div id="map-wrap">
+    <svg id="map-svg"></svg>
+    <div class="zctrl"><button class="zbtn" id="zi">+</button><button class="zbtn" id="zo">-</button><button class="zbtn" id="zr">&#8962;</button></div>
+    <div class="leg" id="leg"></div>
+    <div class="src">Statistics Canada · 2021 Census PUMF (Cat. 98M0001X)<br>Variables: PR · TOTINC · HDGREE · FOL · VISMIN · AGEGRP</div>
+    <div id="cmp-panel">
+      <div class="cmp-head"><div class="cmp-title">Province Comparison — All 5 Indicators</div><button class="x-btn" id="cmp-close">Close</button></div>
+      <div class="cmp-top">
+        <div class="sel-wrap"><label>Province A</label><select class="psel" id="prov-a"></select></div>
+        <div class="sel-wrap"><label>Province B</label><select class="psel" id="prov-b"></select></div>
+      </div>
+      <div class="cmp-body"><svg id="cmp-svg"></svg></div>
+    </div>
+  </div>
+  <div id="side">
+    <div class="ph">
+      <div class="ph-name" id="ph-name">Select a Province</div>
+      <div class="ph-sub" id="ph-sub">Click any province on the map</div>
+      <div class="ph-hint" id="ph-hint">Hover to preview · click to explore</div>
+    </div>
+    <div class="side-tabs" id="side-tabs" style="display:none">
+      <button class="stab active" data-st="income">Income</button>
+      <button class="stab" data-st="education">Education</button>
+      <button class="stab" data-st="language">Language</button>
+      <button class="stab" data-st="age">Age</button>
+    </div>
+    <div class="pb" id="pb">
+      <div style="color:var(--muted);font-size:12px;text-align:center;margin-top:60px;line-height:1.9;"><div style="font-size:28px;margin-bottom:10px;">&#128506;</div>Click a province to see<br>2021 Census statistics</div>
+    </div>
+  </div>
+</div>
+<script>
+// ── Codebook ──
+const PR_INFO = {
+  10:{name:"Newfoundland and Labrador",abbr:"NL"},
+  11:{name:"Prince Edward Island",abbr:"PE"},
+  12:{name:"Nova Scotia",abbr:"NS"},
+  13:{name:"New Brunswick",abbr:"NB"},
+  24:{name:"Quebec",abbr:"QC"},
+  35:{name:"Ontario",abbr:"ON"},
+  46:{name:"Manitoba",abbr:"MB"},
+  47:{name:"Saskatchewan",abbr:"SK"},
+  48:{name:"Alberta",abbr:"AB"},
+  59:{name:"British Columbia",abbr:"BC"}
+};
+
+const CITIES = [
+  {name:"Toronto",abbr:"ON",lat:43.65,lon:-79.38,pop:6196731},
+  {name:"Montreal",abbr:"QC",lat:45.50,lon:-73.57,pop:4098927},
+  {name:"Vancouver",abbr:"BC",lat:49.28,lon:-123.12,pop:2463431},
+  {name:"Calgary",abbr:"AB",lat:51.04,lon:-114.07,pop:1336000},
+  {name:"Edmonton",abbr:"AB",lat:53.55,lon:-113.49,pop:1010000},
+  {name:"Ottawa",abbr:"ON",lat:45.42,lon:-75.70,pop:994837},
+  {name:"Winnipeg",abbr:"MB",lat:49.90,lon:-97.14,pop:778489},
+  {name:"Quebec City",abbr:"QC",lat:46.81,lon:-71.21,pop:835072},
+  {name:"Halifax",abbr:"NS",lat:44.65,lon:-63.58,pop:439819},
+  {name:"Saskatoon",abbr:"SK",lat:52.16,lon:-106.67,pop:317480},
+  {name:"Regina",abbr:"SK",lat:50.45,lon:-104.62,pop:249217},
+  {name:"Victoria",abbr:"BC",lat:48.43,lon:-123.37,pop:367770},
+  {name:"Fredericton",abbr:"NB",lat:45.96,lon:-66.64,pop:63116},
+  {name:"Charlottetown",abbr:"PE",lat:46.24,lon:-63.13,pop:40042},
+  {name:"St. John's",abbr:"NL",lat:47.56,lon:-52.71,pop:110525}
+];
+
+const HDGREE_LABEL = {
+  1:"No cert/Some HS",12:"No cert/Some HS",
+  2:"High school",3:"College/Trades",4:"College/Trades",5:"College/Trades",
+  6:"Bachelor's",7:"Bachelor's",
+  8:"Graduate",9:"Graduate",10:"Graduate",11:"Graduate"
+};
+const FOL_LABEL = {1:"English",2:"French",3:"Non-official",4:"Bilingual"};
+const INC_BRACKETS = ["<$20k","$20k-$40k","$40k-$60k","$60k-$80k","$80k-$100k","$100k-$150k","$150k+"];
+const EDU_ORDER = ["No cert/Some HS","High school","College/Trades","Bachelor's","Graduate"];
+const AGE_ORDER = ["18-34","35-54","55-64","65+"];
+const FOL_ORDER = ["English","French","Non-official","Bilingual"];
+
+const LANG_C = {"English":"#fb7185","French":"#e5364f","Non-official":"#b01e34","Bilingual":"#fca5b0"};
+const EDU_C = {"No cert/Some HS":"#f06060","High school":"#f5935a","College/Trades":"#e8c57a","Bachelor's":"#4db8ff","Graduate":"#b07ef8"};
+const AGE_C = {"18-34":"#ff8c42","35-54":"#f5935a","55-64":"#e07040","65+":"#c05830"};
+const METRIC_COLOR = {income:"#4db8ff",education:"#5ecf8a",language:"#fb7185",vismin:"#b07ef8",age:"#ff8c42"};
+
+const METRIC_DESC = {
+  income:   "TOTINC — Total personal income before taxes (2020), in CAD. Map shows median income per province, PROPORTION WITHIN PROVINCE.",
+  education:"HDGREE — Highest certificate, diploma or degree attained. Map intensity = share with bachelor's degree or higher, PROPORTION WITHIN PROVINCE.",
+  language: "FOL — First official language spoken (English, French, non-official, or bilingual). Map intensity = % English speakers, PROPORTION WITHIN PROVINCE.",
+  vismin:   "VISMIN — Visible minority per Employment Equity Act: persons non-Caucasian in race or non-white in colour (e.g. South Asian, Chinese, Black, Filipino, Arab). Excludes Indigenous peoples, PROPORTION WITHIN PROVINCE.",
+  age:      "AGEGRP — Age group of respondent. Map shows share of adults aged 18-34, PROPORTION WITHIN PROVINCE."
+};
+
+const METRIC_LABEL = {
+  income:"Median Income (TOTINC)",education:"Post-secondary % (HDGREE)",
+  language:"English Speaker % (FOL)",vismin:"Visible Minority % (VISMIN)",
+  age:"Youth 18-34 % (AGEGRP)"
+};
+
+function incBracket(v){
+  if(v<20000)return"<$20k";if(v<40000)return"$20k-$40k";if(v<60000)return"$40k-$60k";
+  if(v<80000)return"$60k-$80k";if(v<100000)return"$80k-$100k";if(v<150000)return"$100k-$150k";
+  return"$150k+";
+}
+function ageGroup(v){
+  if(v>=5&&v<=7)return"18-34";if(v>=8&&v<=11)return"35-54";
+  if(v===12||v===13)return"55-64";if(v>=14&&v<=18)return"65+";return null;
+}
+
+let PDATA={}, curM="income", curST="income", selProv=null;
+let _svg,_g,_zoom,_proj,_path,_topo;
+
+function prog(pct,msg){
+  document.getElementById("l-bar").style.width=pct+"%";
+  if(msg) document.getElementById("l-sub").textContent=msg;
+}
+
+// ── Load data ──
+Promise.all([
+  d3.json("canada.topo.json"),
+  d3.csv("canada_census2021.csv")
+]).then(([topo,rows])=>{
+  prog(60,"Aggregating by province (PR)...");
+  _topo=topo;
+  const acc={};
+  Object.keys(PR_INFO).forEach(pr=>{
+    acc[pr]={incomes:[],hdgree:{},fol:{},vm_yes:0,vm_tot:0,age:{},n:0};
+  });
+  rows.forEach(r=>{
+    const pr=+r.pr; if(!acc[pr])return;
+    const a=acc[pr]; a.n++;
+    const inc=+r.totinc;
+    if(inc>0&&inc<88000000)a.incomes.push(inc);
+    const hd=+r.hdgree,hdL=HDGREE_LABEL[hd];
+    if(hdL)a.hdgree[hdL]=(a.hdgree[hdL]||0)+1;
+    const fl=+r.fol,flL=FOL_LABEL[fl];
+    if(flL)a.fol[flL]=(a.fol[flL]||0)+1;
+    const vm=+r.vismin;
+    if(vm===1||vm===2){a.vm_tot++;if(vm===1)a.vm_yes++;}
+    const ag=+r.agegrp,agL=ageGroup(ag);
+    if(agL)a.age[agL]=(a.age[agL]||0)+1;
+  });
+  prog(85,"Building province profiles...");
+  Object.entries(acc).forEach(([pr,a])=>{
+    const info=PR_INFO[pr]; if(!info||a.n===0)return;
+    const incDist={};INC_BRACKETS.forEach(b=>incDist[b]=0);
+    a.incomes.forEach(v=>incDist[incBracket(v)]++);
+    const incTot=a.incomes.length||1;
+    INC_BRACKETS.forEach(b=>incDist[b]=+(incDist[b]/incTot*100).toFixed(1));
+    const incMed=a.incomes.length?d3.median(a.incomes):0;
+    const eduDist={},eduTot=Object.values(a.hdgree).reduce((s,v)=>s+v,0)||1;
+    EDU_ORDER.forEach(k=>eduDist[k]=+((a.hdgree[k]||0)/eduTot*100).toFixed(1));
+    const folDist={},folTot=Object.values(a.fol).reduce((s,v)=>s+v,0)||1;
+    FOL_ORDER.forEach(k=>folDist[k]=+((a.fol[k]||0)/folTot*100).toFixed(1));
+    const ageDist={},ageTot=Object.values(a.age).reduce((s,v)=>s+v,0)||1;
+    AGE_ORDER.forEach(k=>ageDist[k]=+((a.age[k]||0)/ageTot*100).toFixed(1));
+    const vmPct=a.vm_tot>0?+(a.vm_yes/a.vm_tot*100).toFixed(1):0;
+    PDATA[info.abbr]={
+      abbr:info.abbr,name:info.name,pr_code:+pr,n:a.n,
+      income_median:Math.round(incMed),income:incDist,
+      education:eduDist,language:folDist,vismin_pct:vmPct,age:ageDist
+    };
+  });
+  prog(100,"Rendering...");
+  setTimeout(()=>{
+    document.getElementById("loading").style.display="none";
+    initMap(); fillSelects(); colorMap();
+    setupTabs(); setupSideTabs(); setupCompare(); setupZoom();
+    updateDescBar(); renderOverview();
+  },150);
+}).catch(err=>{
+  document.getElementById("l-sub").textContent="Error loading CSV: "+err.message;
+  console.error(err);
+});
+
+// ── Map ──
+function initMap(){
+  const wrap=document.getElementById("map-wrap");
+  const W=wrap.clientWidth,H=wrap.clientHeight;
+  _svg=d3.select("#map-svg");
+  _zoom=d3.zoom().scaleExtent([0.5,10]).on("zoom",e=>_g.attr("transform",e.transform));
+  _svg.call(_zoom);
+  // Click on SVG background -> reset to overview
+  _svg.on("click",function(e){
+    if(e.target===this||e.target.tagName==="svg") resetOverview();
+  });
+  _g=_svg.append("g");
+  _proj=d3.geoConicConformal().parallels([49,77]).rotate([96,0])
+    .fitSize([W,H],topojson.feature(_topo,_topo.objects.default));
+  _path=d3.geoPath().projection(_proj);
+  const features=topojson.feature(_topo,_topo.objects.default).features;
+  _g.selectAll(".prov").data(features).join("path")
+    .attr("class","prov").attr("d",_path)
+    .attr("data-abbr",d=>d.properties["postal-code"]||"")
+    .on("mouseover",(e,d)=>tipProv(e,d))
+    .on("mousemove",moveT).on("mouseout",hideT)
+    .on("click",(e,d)=>{e.stopPropagation();pickProv(d.properties["postal-code"]);});
+  _g.selectAll(".plabel").data(features).join("text")
+    .attr("class","plabel")
+    .attr("x",d=>_path.centroid(d)[0]).attr("y",d=>_path.centroid(d)[1])
+    .attr("text-anchor","middle").attr("dy","0.35em")
+    .text(d=>d.properties["postal-code"]||"")
+    .style("pointer-events","none");
+  drawSpikes();
+}
+
+function drawSpikes(){
+  const sc=d3.scaleLinear().domain([0,d3.max(CITIES,c=>c.pop)]).range([4,36]);
+  const sg=_g.append("g");
+  CITIES.forEach(c=>{
+    const [cx,cy]=_proj([c.lon,c.lat]);
+    if(!cx||!cy||isNaN(cx)||isNaN(cy))return;
+    const h=sc(c.pop);
+    const cg=sg.append("g").attr("class","spike-wrap")
+      .on("mouseover",e=>tipCity(e,c)).on("mousemove",moveT).on("mouseout",hideT);
+    cg.append("polygon").attr("class","spike-d")
+      .attr("points",`${cx},${cy-h} ${cx+4},${cy} ${cx},${cy+3} ${cx-4},${cy}`)
+      .attr("fill","#ffd54f").attr("stroke","rgba(255,213,79,.2)").attr("stroke-width",.5).attr("opacity",.7);
+    cg.append("circle").attr("cx",cx).attr("cy",cy).attr("r",2).attr("fill","#ffd54f").attr("opacity",.85);
+  });
+}
+
+// ── Colour map ──
+function getMetricVal(abbr){
+  const pd=PDATA[abbr]; if(!pd)return null;
+  if(curM==="income")    return pd.income_median;
+  if(curM==="education") return (pd.education["Bachelor's"]||0)+(pd.education["Graduate"]||0);
+  if(curM==="language")  return pd.language["English"]||0;
+  if(curM==="vismin")    return pd.vismin_pct;
+  if(curM==="age")       return pd.age["18-34"]||0;
+  return null;
+}
+
+function colorMap(){
+  const vals=Object.keys(PDATA).map(a=>getMetricVal(a)).filter(v=>v!==null);
+  const ext=d3.extent(vals);
+  const interp={
+    income:d3.interpolateBlues,
+    education:d3.interpolateGreens,
+    language:t=>d3.interpolateRgb("#2a0008","#fb7185")(t),
+    vismin:d3.interpolatePurples,
+    age:t=>d3.interpolateRgb("#2a1000","#ff8c42")(t)
+  }[curM];
+  const cs=d3.scaleSequential().domain(ext).interpolator(interp);
+  _g.selectAll(".prov").each(function(d){
+    const abbr=d.properties["postal-code"],val=getMetricVal(abbr);
+    d3.select(this).attr("fill",val!==null?cs(val):"#1e2436").classed("no-data",val===null);
+  });
+  // Legend
+  const el=document.getElementById("leg");
+  if(ext[0]!==undefined&&ext[1]!==undefined){
+    const stops=d3.range(0,1.01,.1).map(t=>{
+      try{return cs(ext[0]+t*(ext[1]-ext[0]));}catch(e){return"#1e2436";}
+    }).join(",");
+    const lo={income:"Lower",education:"Lower",language:"Lower",vismin:"Lower",age:"Older"}[curM];
+    const hi={income:"Higher",education:"Higher",language:"Higher",vismin:"Higher",age:"Younger"}[curM];
+    el.innerHTML=`<div class="leg-title">${METRIC_LABEL[curM]}</div>
+      <div class="leg-grad" style="background:linear-gradient(to right,${stops})"></div>
+      <div class="leg-ends"><span>${lo}</span><span>${hi}</span></div>
+      <div style="font-size:9px;color:var(--muted);margin-top:5px">&#9830; City size = population</div>`;
+  }
+  updateDescBar();
+  if(!selProv) renderOverview();
+  else renderSideRanking();
+}
+
+// ── Desc bar ──
+function updateDescBar(){
+  const el=document.getElementById("desc-bar");
+  if(el) el.textContent=METRIC_DESC[curM]||"";
+}
+
+// ── Tooltips ──
+function tipProv(e,d){
+  const abbr=d.properties["postal-code"],pd=PDATA[abbr];
+  const name=d.properties.name||abbr||"";
+  const tip=document.getElementById("tip");
+  if(!pd){
+    tip.innerHTML=`<div class="tt">${name}</div><div style="color:var(--muted);font-size:10px">No PUMF data</div>`;
+  } else {
+    const topLang=FOL_ORDER.map(k=>[k,pd.language[k]||0]).sort((a,b)=>b[1]-a[1])[0];
+    tip.innerHTML=`<div class="tt">${pd.name}</div>
+      <div class="tr"><span class="tk">Sample size</span><span class="tv">${pd.n.toLocaleString()}</span></div>
+      <div class="tr"><span class="tk">Median income</span><span class="tv">$${pd.income_median.toLocaleString()}</span></div>
+      <div class="tr"><span class="tk">Top language</span><span class="tv">${topLang[0]} (${topLang[1]}%)</span></div>
+      <div class="tr"><span class="tk">Visible minority</span><span class="tv">${pd.vismin_pct}%</span></div>`;
+  }
+  tip.classList.add("show"); moveT(e);
+}
+function tipCity(e,c){
+  document.getElementById("tip").innerHTML=`<div class="tt">&#127961; ${c.name}</div>
+    <div class="tr"><span class="tk">Province</span><span class="tv">${c.abbr}</span></div>
+    <div class="tr"><span class="tk">CMA population</span><span class="tv">${(c.pop/1e6).toFixed(2)}M</span></div>`;
+  document.getElementById("tip").classList.add("show"); moveT(e);
+}
+function moveT(e){
+  const t=document.getElementById("tip");
+  t.style.left=Math.min(e.clientX+13,window.innerWidth-205)+"px";
+  t.style.top=Math.max(e.clientY-8,8)+"px";
+}
+function hideT(){document.getElementById("tip").classList.remove("show");}
+
+// ── Province selection ──
+function pickProv(abbr){
+  if(!abbr||!PDATA[abbr])return;
+  selProv=abbr;
+  _g.selectAll(".prov")
+    .classed("dim",d=>d.properties["postal-code"]!==abbr)
+    .classed("sel",d=>d.properties["postal-code"]===abbr);
+  const pd=PDATA[abbr];
+  document.getElementById("ph-name").textContent=pd.name;
+  document.getElementById("ph-sub").textContent=`Total sample: ${pd.n.toLocaleString()} · Median income: $${pd.income_median.toLocaleString()}`;
+  document.getElementById("ph-hint").style.display="none";
+  document.getElementById("side-tabs").style.display="flex";
+  renderSideDetail();
+  renderSideRanking();
+  const sa=document.getElementById("prov-a"); if(sa)sa.value=abbr;
+}
+
+function resetOverview(){
+  selProv=null;
+  _g.selectAll(".prov").classed("dim",false).classed("sel",false);
+  document.getElementById("ph-name").textContent="Select a Province";
+  document.getElementById("ph-sub").textContent="Click any province on the map";
+  document.getElementById("ph-hint").style.display="";
+  document.getElementById("side-tabs").style.display="none";
+  renderOverview();
+  _svg.transition().duration(500).call(_zoom.transform,d3.zoomIdentity);
+}
+
+// ── Side panel ──
+function renderSideDetail(){
+  if(!selProv)return;
+  const pd=PDATA[selProv]; if(!pd)return;
+  let cats,vals,colors,title;
+  if(curST==="income"){cats=INC_BRACKETS;vals=cats.map(k=>pd.income[k]||0);colors=cats.map(()=>"#4db8ff");title="Income Distribution — TOTINC";}
+  else if(curST==="education"){cats=EDU_ORDER;vals=cats.map(k=>pd.education[k]||0);colors=cats.map(k=>EDU_C[k]);title="Education Level — HDGREE";}
+  else if(curST==="language"){cats=FOL_ORDER;vals=cats.map(k=>pd.language[k]||0);colors=cats.map(k=>LANG_C[k]);title="Official Language — FOL";}
+  else if(curST==="age"){cats=AGE_ORDER;vals=cats.map(k=>pd.age[k]||0);colors=cats.map(k=>AGE_C[k]);title="Age Groups — AGEGRP";}
+  const maxV=Math.max(...vals)||1;
+  // ranking follows the active side tab, not the map metric
+  const stToM={income:"income",education:"education",language:"language",age:"age"};
+  const rankM=stToM[curST]||curM;
+  const savedM=curM; curM=rankM;
+  const rankHtml=rankingHTML();
+  const rankLabel=METRIC_LABEL[rankM];
+  curM=savedM;
+  document.getElementById("pb").innerHTML=`
+    <div class="sg fi">
+      <div class="sc"><div class="sl">Median Income</div><div class="sv">$${(pd.income_median/1000).toFixed(0)}k<small>/yr</small></div></div>
+      <div class="sc"><div class="sl">Total Sample</div><div class="sv">${(pd.n/1000).toFixed(1)}k</div></div>
+      <div class="sc"><div class="sl">Visible Minority</div><div class="sv">${pd.vismin_pct}<small>%</small></div></div>
+      <div class="sc"><div class="sl">Youth 18-34</div><div class="sv">${pd.age["18-34"]||0}<small>%</small></div></div>
+    </div>
+    <div class="sec fi">${title}</div>
+    <div class="rank-rows fi">
+      ${cats.map((k,i)=>{const v=vals[i];return`
+        <div class="rank-row">
+          <div class="rank-abbr" style="color:${colors[i]};font-size:9px;width:90px">${k}</div>
+          <div class="rank-track"><div class="rank-fill" style="width:${(v/maxV*100).toFixed(1)}%;background:${colors[i]}"></div></div>
+          <div class="rank-val">${v}%</div>
+        </div>`;}).join("")}
+    </div>
+    <div class="sec fi" style="margin-top:14px">${rankLabel} — All Provinces</div>
+    ${rankHtml}`;
+}
+
+function renderSideRanking(){
+  if(!selProv){renderOverview();return;}
+  renderSideDetail();
+}
+
+function renderOverview(){
+  const metricLabel=METRIC_LABEL[curM];
+  document.getElementById("pb").innerHTML=`
+    <div class="sec fi" style="margin-top:4px">${metricLabel} — All Provinces</div>
+    ${rankingHTML()}`;
+}
+
+function rankingHTML(){
+  const ranked=Object.values(PDATA).map(pd=>({
+    abbr:pd.abbr,name:pd.name,val:getMetricVal(pd.abbr)
+  })).filter(d=>d.val!==null).sort((a,b)=>b.val-a.val);
+  const maxV=ranked[0]?.val||1;
+  const fmt=curM==="income"?v=>"$"+(v/1000).toFixed(0)+"k":v=>v.toFixed(1)+"%";
+  const color=METRIC_COLOR[curM]||"#4db8ff";
+  return`<div class="rank-rows fi">
+    ${ranked.map((d,i)=>`
+      <div class="rank-row${d.abbr===selProv?" hl":""}" onclick="pickProv('${d.abbr}')">
+        <div class="rank-num">${i+1}</div>
+        <div class="rank-abbr" style="color:${d.abbr===selProv?"var(--accent)":"var(--text)"}">${d.abbr}</div>
+        <div class="rank-track"><div class="rank-fill" style="width:${(d.val/maxV*100).toFixed(1)}%;background:${color}${d.abbr===selProv?"":"88"}"></div></div>
+        <div class="rank-val" style="${d.abbr===selProv?"color:var(--accent)":""}">${fmt(d.val)}</div>
+      </div>`).join("")}
+  </div>`;
+}
+
+// ── Tabs ──
+function setupTabs(){
+  document.querySelectorAll(".mtab").forEach(b=>b.addEventListener("click",()=>{
+    document.querySelectorAll(".mtab").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    curM=b.dataset.m;
+    const stMap={income:"income",education:"education",language:"language",vismin:"income",age:"age"};
+    curST=stMap[curM];
+    document.querySelectorAll(".stab").forEach(x=>x.classList.remove("active"));
+    const activeStab=document.querySelector(`.stab[data-st="${curST}"]`);
+    if(activeStab) activeStab.classList.add("active");
+    colorMap();
+  }));
+}
+
+function setupSideTabs(){
+  document.getElementById("side-tabs").addEventListener("click",e=>{
+    const btn=e.target.closest(".stab"); if(!btn)return;
+    document.querySelectorAll(".stab").forEach(x=>x.classList.remove("active"));
+    btn.classList.add("active");
+    curST=btn.dataset.st;
+    if(selProv) renderSideDetail();
+  });
+}
+
+// ── Zoom ──
+function setupZoom(){
+  document.getElementById("zi").addEventListener("click",()=>_svg.transition().call(_zoom.scaleBy,1.6));
+  document.getElementById("zo").addEventListener("click",()=>_svg.transition().call(_zoom.scaleBy,1/1.6));
+  document.getElementById("zr").addEventListener("click",()=>resetOverview());
+}
+
+// ── Compare ──
+function fillSelects(){
+  const abbrs=Object.keys(PDATA);
+  ["prov-a","prov-b"].forEach((id,i)=>{
+    const s=document.getElementById(id); s.innerHTML="";
+    abbrs.forEach(a=>{const o=document.createElement("option");o.value=a;o.textContent=PDATA[a].name;s.appendChild(o);});
+    s.value=abbrs[i===0?1:4];
+  });
+}
+
+function setupCompare(){
+  document.getElementById("cmp-toggle").addEventListener("click",()=>{
+    document.getElementById("cmp-panel").classList.toggle("show");
+    document.getElementById("cmp-toggle").classList.toggle("on");
+    const isOpen = document.getElementById("cmp-panel").classList.contains("show");
+    document.getElementById("side").style.display = isOpen ? "none" : "flex";
+    if(isOpen) drawCmp();
+  });
+  document.getElementById("cmp-close").addEventListener("click",()=>{
+    document.getElementById("cmp-panel").classList.remove("show");
+    document.getElementById("cmp-toggle").classList.remove("on");
+    document.getElementById("side").style.display = "flex";
+  });
+  document.getElementById("prov-a").addEventListener("change",drawCmp);
+  document.getElementById("prov-b").addEventListener("change",drawCmp);
+}
+
+function drawCmp(){
+  const abbrA=document.getElementById("prov-a").value;
+  const abbrB=document.getElementById("prov-b").value;
+  const dA=PDATA[abbrA],dB=PDATA[abbrB]; if(!dA||!dB)return;
+  const svgEl=document.getElementById("cmp-svg");
+  d3.select(svgEl).selectAll("*").remove();
+  const W=svgEl.parentElement.clientWidth-32;
+  const mg={top:20,right:20,bottom:28,left:130};
+  const iW=W-mg.left-mg.right;
+  const SECTIONS=[
+    {label:"Income Distribution — proportion within province (TOTINC)",cats:INC_BRACKETS,
+     vA:INC_BRACKETS.map(k=>dA.income[k]||0),vB:INC_BRACKETS.map(k=>dB.income[k]||0),
+     colors:INC_BRACKETS.map(()=>"#4db8ff")},
+    {label:"Education Level — proportion within province (HDGREE)",cats:EDU_ORDER,
+     vA:EDU_ORDER.map(k=>dA.education[k]||0),vB:EDU_ORDER.map(k=>dB.education[k]||0),
+     colors:EDU_ORDER.map(k=>EDU_C[k])},
+    {label:"Official Language — proportion within province (FOL)",cats:FOL_ORDER,
+     vA:FOL_ORDER.map(k=>dA.language[k]||0),vB:FOL_ORDER.map(k=>dB.language[k]||0),
+     colors:FOL_ORDER.map(k=>LANG_C[k])},
+    {label:"Age Distribution — proportion within province (AGEGRP)",cats:AGE_ORDER,
+     vA:AGE_ORDER.map(k=>dA.age[k]||0),vB:AGE_ORDER.map(k=>dB.age[k]||0),
+     colors:AGE_ORDER.map(k=>AGE_C[k])},
+    {label:"Visible Minority — proportion within province (VISMIN)",cats:["Visible minority","Not visible minority"],
+     vA:[dA.vismin_pct,+(100-dA.vismin_pct).toFixed(1)],
+     vB:[dB.vismin_pct,+(100-dB.vismin_pct).toFixed(1)],
+     colors:["#b07ef8","#4db8ff"]}
+  ];
+  const rowH=22,secGap=28,secTitleH=20;
+  const totalH=SECTIONS.reduce((s,sec)=>s+sec.cats.length*rowH+secTitleH+secGap,0)+mg.top+mg.bottom+40;
+  d3.select(svgEl).attr("width",W).attr("height",totalH);
+  const root=d3.select(svgEl).append("g").attr("transform",`translate(${mg.left},${mg.top})`);
+  const lgG=d3.select(svgEl).append("g").attr("transform",`translate(${mg.left},8)`);
+  [[dA.name,.88],[dB.name,.32]].forEach(([nm,op],i)=>{
+    lgG.append("rect").attr("x",i*160).attr("width",10).attr("height",10).attr("rx",2).attr("fill","white").attr("opacity",op);
+    lgG.append("text").attr("x",i*160+14).attr("y",9).attr("fill","var(--text)").attr("font-family","DM Sans").attr("font-size",11).attr("font-weight",500)
+      .text(nm.length>18?PDATA[nm.length>18?abbrA:abbrB]?.abbr||nm.substring(0,17):nm);
+  });
+  // fix legend names
+  d3.select(svgEl).selectAll("text").filter((d,i)=>i<2)
+    .data([[dA.abbr+" - "+dA.name.substring(0,16),.88],[dB.abbr+" - "+dB.name.substring(0,16),.32]])
+    .text(d=>d[0]);
+
+  let yOff=28;
+  SECTIONS.forEach((sec,si)=>{
+    const xMax=Math.max(d3.max(sec.vA),d3.max(sec.vB),1)*1.1;
+    const x=d3.scaleLinear().domain([0,xMax]).range([0,iW]);
+    const bH=(rowH-6)/2;
+    root.append("text").attr("x",0).attr("y",yOff).attr("fill","var(--muted)").attr("font-family","Syne").attr("font-size",9).attr("font-weight",800).attr("letter-spacing",".09em").text(sec.label.toUpperCase());
+    yOff+=secTitleH;
+    sec.cats.forEach((cat,ci)=>{
+      const y0=yOff+ci*rowH;
+      root.append("text").attr("x",-6).attr("y",y0+rowH/2+1).attr("text-anchor","end").attr("fill","var(--muted)").attr("font-size",9.5).attr("font-family","DM Sans").attr("dy","0.3em").text(cat.length>16?cat.substring(0,15)+"…":cat);
+      root.append("rect").attr("x",0).attr("y",y0+2).attr("height",bH).attr("rx",2).attr("fill",sec.colors[ci]).attr("opacity",.88).attr("width",0)
+        .transition().duration(500).delay(si*60+ci*25).attr("width",x(sec.vA[ci]));
+      root.append("rect").attr("x",0).attr("y",y0+2+bH+2).attr("height",bH).attr("rx",2).attr("fill",sec.colors[ci]).attr("opacity",.32).attr("width",0)
+        .transition().duration(500).delay(si*60+ci*25+12).attr("width",x(sec.vB[ci]));
+      root.append("text").attr("x",x(sec.vA[ci])+3).attr("y",y0+2+bH/2).attr("dy","0.3em").attr("fill","var(--muted)").attr("font-size",8.5).text(sec.vA[ci]>0?sec.vA[ci]+"%":"");
+      root.append("text").attr("x",x(sec.vB[ci])+3).attr("y",y0+2+bH+2+bH/2).attr("dy","0.3em").attr("fill","var(--muted)").attr("font-size",8.5).text(sec.vB[ci]>0?sec.vB[ci]+"%":"");
+    });
+    yOff+=sec.cats.length*rowH+secGap;
+    if(si<SECTIONS.length-1){
+      root.append("line").attr("x1",0).attr("x2",iW).attr("y1",yOff-secGap/2).attr("y2",yOff-secGap/2).attr("stroke","var(--border)").attr("stroke-width",1);
+    }
+  });
+}
+</script>
+</body>
+</html>
